@@ -195,7 +195,8 @@ async def async_slp_probe(ip: str, port: int, timeout: float = 4.0, fast=False) 
                 last_error = "json parse failed"
                 continue
 
-            # Ping 测量
+            # Ping 测量：只有真的收到 pong 才算数。旧实现在超时/异常时
+            # 也把"握手耗时"写进 ping_ms，等于给一个没测出来的延迟。
             ping_ms = None
             try:
                 ping_payload = int(time.time() * 1000) & 0xFFFFFFFFFFFFFFFF
@@ -206,16 +207,18 @@ async def async_slp_probe(ip: str, port: int, timeout: float = 4.0, fast=False) 
                 if pong_id == 0x01:
                     ping_ms = int((time.time() - start) * 1000)
             except Exception:
-                ping_ms = int((time.time() - start) * 1000)
+                # ping 失败不该影响「服务器是开着的」这个结论，只是没有延迟数据。
+                ping_ms = None
 
             # 远端字段类型不可信（见 banner.py 同类问题），逐层 isinstance 兜底
+            # 注意别复用循环变量 proto：它是"我发的协议号"，这里是"服务端自报的"
             version = info.get("version", {})
             if isinstance(version, dict):
                 ver_name = version.get("name", "")
-                proto = version.get("protocol", 0)
+                server_proto = version.get("protocol", 0)
             else:
                 # 少数服务端把 version 直接写成字符串/数字，当作版本名保留
-                ver_name, proto = version, 0
+                ver_name, server_proto = version, 0
             players = info.get("players", {})
             if not isinstance(players, dict):
                 players = {}
@@ -230,7 +233,7 @@ async def async_slp_probe(ip: str, port: int, timeout: float = 4.0, fast=False) 
             return {
                 "state": "up",
                 "version": ver_name,
-                "proto": proto,
+                "proto": server_proto,
                 "motd": _motd_text(info.get("description", "")),
                 "online": players.get("online", 0),
                 "max": players.get("max", 0),

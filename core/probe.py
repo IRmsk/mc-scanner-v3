@@ -201,8 +201,10 @@ def auth_probe(host: str, port: int, reported_proto: int, username: str = "Scann
     """
     protos = try_versions or [reported_proto if reported_proto and reported_proto > 0 else None]
     if protos[0] is None:
-        # 无报告协议时，跨时代采样6个版本（最新→1.12.2），避免老服被误判offline
-        _FALLBACK = (775, 767, 763, 761, 754, 340)  # 26.1 / 1.21 / 1.20.1 / 1.19.3 / 1.16.5 / 1.12.2
+        # 无报告协议时，跨时代采样（最新 → 1.12.2），避免老服被误判 offline。
+        # 首位必须是 LATEST_PROTOCOL：写死旧号会让刚升级的服一次都试不到新协议。
+        from .protocol import LATEST_PROTOCOL
+        _FALLBACK = (LATEST_PROTOCOL, 767, 763, 761, 754, 340)  # 最新 / 1.21 / 1.20.1 / 1.19.3 / 1.16.5 / 1.12.2
         protos = [p for p in _FALLBACK if get_play_packets(p) is not None]
 
     seen = set()

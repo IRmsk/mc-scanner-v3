@@ -34,6 +34,22 @@ class TestProtocolMapping:
     def test_767_is_121(self):
         assert "1.21" in PROTOCOL_TO_VERSION[767]
 
+    def test_common_protocols_cover_modern_versions(self):
+        """768（1.21.2）之后的版本一个都不能漏。
+
+        -1 自动版本被拒时，整轮回退只能靠这张表；漏掉一个就代表那批服
+        永远探测不到（旧表就漏了 768/769/771/772/773）。
+        """
+        modern = sorted(p for p in PROTOCOL_TO_VERSION if p >= 768)
+        missing = [p for p in modern if p not in COMMON_PROTOCOLS]
+        assert not missing, f"COMMON_PROTOCOLS 漏了现代版本 {missing}"
+
+    def test_common_protocols_head_is_latest(self):
+        """表头必须是最新协议：bot 的候选顺序依赖它，新旧混排会让握手先撞旧版本。"""
+        from core.protocol import LATEST_PROTOCOL
+        assert COMMON_PROTOCOLS[0] == LATEST_PROTOCOL
+        assert list(COMMON_PROTOCOLS) == sorted(COMMON_PROTOCOLS, reverse=True)
+
     def test_common_protocols_have_mapping(self):
         for p in COMMON_PROTOCOLS:
             assert p in PROTOCOL_TO_VERSION, f"协议 {p} 缺少版本映射"
