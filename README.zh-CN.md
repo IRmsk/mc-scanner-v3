@@ -140,6 +140,26 @@ python cli.py scan play.example.com:25565
 > 实现层面：所有人格文本最终都汇入 `core/ai_bot.py` 的 `_safe_send_chat` 做统一出站过滤
 > （控制字符清理 + `/` 命令前缀拦截 + 单条长度上限 200 字 + 换行拦截 + 单 bot 0.8s 限速），人格注入**不得绕过**该过滤。
 
+### 🧱 基岩版（Bedrock）探测
+
+Java 版和基岩版是两套协议：`scan` 走 TCP 的 Server List Ping，基岩版走 **UDP 19132** 的
+RakNet unconnected ping。后者用单独的 `bedrock` 子命令：
+
+```bash
+python3 cli.py bedrock play.example.com        # 默认端口 19132
+python3 cli.py bedrock 10.0.0.5:19133 -t 2 --json
+python3 cli.py bedrock @targets.txt -q -o bedrock.json
+```
+
+能看到：版本、协议号、在线/上限人数、两行 MOTD、游戏模式、服务端自报的 IPv4/IPv6 端口、
+往返延迟。两条边界先说清楚，避免误读：
+
+- **基岩版没有「认证模式」可判**。它不是 Java 那种 `online-mode` 开关，任何用户名都能直接进；
+  身份校验只存在于代理层（Geyser、Nukkit 的 `xbox-auth`），而 ping 应答里不带这个信息。
+  所以 `bedrock` 永远不输出「破解服」——那个词在基岩版上没有意义。
+- **UDP 没有握手**，谁都能往端口回包。所以只有回显时间戳与本机发出值一致的应答才被认，
+  对不上的计入噪声，不当成服务器。
+
 ### 🛡️ 扫描模式
 
 | 模式 | 并发 | 速率 | 适用场景 |
@@ -187,6 +207,7 @@ python cli.py scan play.example.com:25565
 | 场景 | 状态 | 说明 |
 |------|:----:|------|
 | 端口扫描 / SLP 信息探测 | ✅ 可靠 | 主路径，覆盖各版本 |
+| 基岩版（Bedrock）UDP 探测 | ✅ 可靠 | 单独的 `bedrock` 子命令，RakNet ping 取版本/人数/MOTD；基岩版没有正版验证开关，所以不判认证模式 |
 | 离线（offline）服登录 + 发消息 | ✅ 可靠 | 安全提醒的主要场景 |
 | 正版（online）服登录 | ✅ 可用 | 需先完成 Microsoft OAuth |
 | 正版服**发送聊天** | ✅ 可用 | 正版登录后自动获取Mojang签发的RSA证书，用 pycryptodome 做 RSA-2048+SHA256 签名；签名失败自动回退无签名模式 |

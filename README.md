@@ -94,6 +94,28 @@ The default posture is **check yourself**: one address you are responsible for, 
 
 ---
 
+## Bedrock (mobile/console) servers
+
+Java and Bedrock are two different protocols. `scan` speaks Server List Ping over TCP;
+Bedrock speaks RakNet unconnected ping over **UDP 19132**. Use `bedrock` for that side:
+
+```bash
+python3 cli.py bedrock play.example.com          # default port 19132
+python3 cli.py bedrock 10.0.0.5:19133 -t 2 --json
+python3 cli.py bedrock @targets.txt -q -o bedrock.json
+```
+
+It reports version, protocol number, player counts, MOTD (both lines), game mode and the
+advertised IPv4/IPv6 ports. Two honest limitations, stated up front:
+
+- **There is no auth mode to detect.** Bedrock has no `online-mode` switch — anyone can join
+  with any name. Identity checks live in proxies (Geyser, Nukkit `xbox-auth`), and the ping
+  reply does not carry them. So `bedrock` never prints `cracked`, because that word would be
+  meaningless there.
+- **UDP has no handshake.** Any host can send a reply to the port you queried, so each reply
+  is accepted only if its echoed timestamp matches the one we sent. Mismatches are counted as
+  noise, not as a server.
+
 ## Features
 
 ### 🔍 Scan and probe
@@ -177,6 +199,7 @@ Adaptive rate limiting backs off when timeouts spike and aborts on connection an
 | `proxy` | Proxy pool: `--add` / `--fetch` / `--check` / `--file` |
 | `rcon` | RCON console (needs `capabilities.rcon_commands`) |
 | `commands` | Run a command list right after login (same gate) |
+| `bedrock` | Bedrock (mobile/console) servers over UDP — RakNet ping, not SLP |
 
 ```bash
 # scan: modes, ports, resume, worker pool, exclusions
@@ -189,6 +212,9 @@ python3 cli.py masscan --targets 10.0.0.0/16 --port 25565 --rate 1000 --exclude 
 # bot: messages, hold time, AuthMe, protocol override
 python3 cli.py bot 192.168.1.10:25565 -u SecurityBot \
   -m "This server runs offline mode; consider online-mode=true" --hold 10 --authme hunter2
+
+# bedrock: UDP 19132, comma lists and @file both work
+python3 cli.py bedrock play.example.com 10.0.0.5:19133 -t 2 -w 32 --json
 
 # Web panel on another port
 python3 cli.py web --port 8080 --host 127.0.0.1

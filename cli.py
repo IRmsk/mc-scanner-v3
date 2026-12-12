@@ -810,6 +810,64 @@ def cmd_commands(args, cfg):
         print(f"[!] 执行失败: {e}")
 
 
+def _expand_targets(items):
+    """展开目标参数：支持 ``@文件``（每行一个，忽略空行与 # 注释）和逗号分隔。"""
+    raw = []
+    for item in items:
+        if item.startswith("@"):
+            with open(item[1:], encoding="utf-8") as f:
+                raw.extend(line.split("#", 1)[0].strip() for line in f)
+        else:
+            raw.extend(item.split(","))
+    return [x.strip() for x in raw if x and x.strip()]
+
+
+def cmd_bedrock(args, cfg):
+    """基岩版（Bedrock）探测：UDP RakNet ping，不走 Java 的 SLP。"""
+    from scanner.bedrock import DEFAULT_BEDROCK_PORT, parse_target, ping_many
+
+    pairs, bad = [], 0
+    for text in _expand_targets(args.targets):
+        try:
+            pairs.append(parse_target(text, args.port))
+        except ValueError as e:
+            print(f"[!] 跳过 {text}: {e}")
+            bad += 1
+    if not pairs:
+        print(f"[!] 没有有效目标（{bad} 个格式错误）；用法: python cli.py bedrock host[:port] ...")
+        return 3
+
+    print(f"[*] 探测 {len(pairs)} 个基岩版目标（UDP，默认端口 {DEFAULT_BEDROCK_PORT}，"
+          f"超时 {args.timeout:g}s，并发 {args.workers}）")
+    results = ping_many(pairs, timeout=args.timeout, workers=args.workers)
+    up = [r for r in results if r.get("state") == "up"]
+
+    print(f"\n[*] 发现 {len(up)} 个基岩版服务器:")
+    for r in up:
+        online = r.get("players_online")
+        total = r.get("players_max")
+        players = f"{online if online is not None else '?'}/{total if total is not None else '?'}"
+        line = (f"  {r['ip']}:{r['port']} | {r.get('version') or '?'}"
+                f"(协议{r.get('proto') if r.get('proto') is not None else '?'}) "
+                f"| {players}人 | {r.get('motd') or ''}")
+        print(line.rstrip())
+
+    failures = [r for r in results if r.get("state") != "up"]
+    if failures and not args.quiet:
+        print(f"\n[*] 未响应 {len(failures)} 个:")
+        for r in failures:
+            print(f"  {r['ip']}:{r['port']} | {r.get('error') or 'offline'}")
+
+    if args.json:
+        print(json.dumps(results, ensure_ascii=False, indent=2))
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as f:
+            json.dump(results, f, ensure_ascii=False, indent=2)
+        print(f"[+] 结果已写入 {args.output}")
+    # 退出码与 README 表一致：1 = 无结果，3 = 参数错误
+    return 0 if up else 1
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=f"MC Scanner v{config.__version__} - 综合 Minecraft 服务器扫描器")
@@ -940,6 +998,16 @@ def main():
     fav.add_argument("--timeout", type=float, default=5.0, help="重查超时秒数（rescan）")
     fav.add_argument("--workers", type=int, default=10, help="重查并发数（rescan全部）")
     fav.set_defaults(func=cmd_fav)
+    # bedrock - 基岩版探测（UDP RakNet ping）
+    bd = sub.add_parser("bedrock", help="基岩版（Bedrock）服务器探测：UDP RakNet ping")
+    bd.add_argument("targets", nargs="+", help="host / host:port / @文件，可逗号分隔")
+    bd.add_argument("-p", "--port", type=int, default=19132, help="未写端口时的默认端口（默认: 19132）")
+    bd.add_argument("-t", "--timeout", type=float, default=2.0, help="单目标超时秒数（默认: 2.0）")
+    bd.add_argument("-w", "--workers", type=int, default=32, help="并发数（默认: 32）")
+    bd.add_argument("-o", "--output", help="把完整结果写成 JSON 文件")
+    bd.add_argument("--json", action="store_true", help="把完整结果打到标准输出（JSON）")
+    bd.add_argument("-q", "--quiet", action="store_true", help="只列成功的服务器")
+    bd.set_defaults(func=cmd_bedrock)
     # rescan - 智能重扫管理（v3.3 新增）
     rs = sub.add_parser("rescan", help="智能重扫管理（v3.3新增）")
     rs.add_argument("--list", action="store_true", help="列出重扫队列")

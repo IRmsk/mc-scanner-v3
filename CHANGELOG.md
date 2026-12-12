@@ -5,6 +5,38 @@ Version history for MC Scanner v3, newest first. Entries are the author's releas
 ---
 
 <details>
+<summary><b>Unreleased</b></summary>
+
+New surface: Bedrock servers. Plus a protocol-table gap that made newer Java servers
+invisible on the fallback path, and one place where latency was reported without being measured.
+
+**New — Bedrock (UDP)**
+- `scanner/bedrock.py`: RakNet unconnected ping, no new dependencies. Parses version, protocol,
+  players, both MOTD lines, game mode, advertised v4/v6 ports and round-trip time
+- `cli.py bedrock host[:port] ...` — comma lists, `@file`, `-w` concurrency, `--json`, `-o`
+- Malformed replies are tolerated field by field (lying length prefix, missing tail, non-numeric
+  values) — a bad packet never aborts the run
+- Replies are accepted only when the echoed timestamp matches what we sent; UDP has no handshake,
+  so anything else is treated as noise
+- No auth-mode reporting on purpose: Bedrock has no `online-mode` switch, the ping carries no
+  identity info, and printing `cracked` there would be a lie
+- 27 unit tests, including a real local UDP round trip, spoofed timestamp, garbage reply and timeout
+
+**Protocol**
+- `COMMON_PROTOCOLS` was missing 768/769/771/772/773 (1.21.2 → 1.21.10): when a server rejects the
+  `-1` auto-version, those builds were never tried. Now every version from 768 up is listed, and a
+  test fails if a future version is forgotten
+- `auth_probe` fallback started at 775 while `LATEST_PROTOCOL` is 776 — now derived from the constant
+
+**Scanner**
+- `async_slp_probe`: a failed pong used to be reported as `ping_ms` (it was measuring the handshake,
+  not the ping). Now `ping_ms` is `null` unless a pong actually arrived
+- `async_slp_probe`: the loop variable `proto` (the version we send) was shadowed by the server's
+  self-reported protocol, so `proto` meant two things in the same function
+
+</details>
+
+<details>
 <summary><b>v3.6.5</b></summary>
 
 Security audit maintenance fixes — 8 commits, 101 files, tests 193 → 212.
